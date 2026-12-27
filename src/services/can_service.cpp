@@ -31,6 +31,9 @@ static uint16_t          s_used   = 0;
 static uint32_t          s_rx     = 0;
 static uint32_t          s_drop   = 0;
 static SemaphoreHandle_t s_mutex  = NULL;
+static can_frame_live_fn_t volatile s_live = NULL;
+
+void can_service_set_frame_sink(can_frame_live_fn_t fn) { s_live = fn; }
 
 /* command_service'in `can inject` komutundan gelen frame'ler buraya düşer —
  * gerçek hattan gelenlerle aynı kapı. Donanımsız test bu yüzden anlamlı:
@@ -59,6 +62,11 @@ void can_service_ingest(uint32_t id, bool ext, const uint8_t* data, uint8_t dlc)
     if (dlc > 8) dlc = 8;
     if (!s_mutex) return;
 
+    /* Akış tablodan bağımsız: tablo dolu olsa da frame görünür. */
+    int64_t now_us = esp_timer_get_time();
+    can_frame_live_fn_t live = s_live;
+    if (live) live((uint32_t)(now_us / 1000), id, ext, data, dlc);
+
     xSemaphoreTake(s_mutex, portMAX_DELAY);
     s_rx++;
 
@@ -82,7 +90,7 @@ void can_service_ingest(uint32_t id, bool ext, const uint8_t* data, uint8_t dlc)
 
     if (dlc) memcpy(slot->data, data, dlc);
     slot->dlc     = dlc;
-    slot->last_us = esp_timer_get_time();
+    slot->last_us = now_us;
     slot->count++;
 
     xSemaphoreGive(s_mutex);
@@ -113,6 +121,17 @@ size_t can_service_snapshot(can_frame_t* out, size_t max)
 
     xSemaphoreGive(s_mutex);
     return n;
+}
+
+bool can_service_get(uint32_t id, bool ext, can_frame_t* out)
+{
+    if (!out || !s_mutex) return false;
+    bool var = false;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    for (uint16_t i = 0; i < s_used && !var; i++)
+        if (s_tbl[i].id == id && s_tbl[i].ext == ext) { *out = s_tbl[i]; var = true; }
+    xSemaphoreGive(s_mutex);
+    return var;
 }
 
 void can_service_stats(can_stats_t* out)

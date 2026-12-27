@@ -24,6 +24,7 @@
  */
 
 #include "net_service.h"
+#include "phone_service.h"
 #include "../core/config_store.h"
 #include "../core/os_config.h"
 #include "../drivers/net/net_backend.h"
@@ -192,6 +193,11 @@ static void net_task(void* arg)
 
 esp_err_t net_service_init(void)
 {
+    if (phone_service_enabled()) {
+        ESP_LOGI(TAG, "telefon bağlantısı açık — takip ağı bu açılışta kapalı");
+        s_state = NET_STATE_DISABLED;
+        return ESP_OK;
+    }
     s_be = pick_backend();
     if (!s_be) {
         ESP_LOGW(TAG, "ağ arka ucu yok (ENABLE_WIFI=%d ENABLE_MODEM=%d) — "

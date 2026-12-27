@@ -49,10 +49,19 @@ esp_err_t can_service_init(void);
  *  çağrılır; içeride mutex ile korunur. */
 void can_service_ingest(uint32_t id, bool ext, const uint8_t* data, uint8_t dlc);
 
+/** Her frame için çağrılacak dinleyici (canlı akış). TWAI görevinde koşar,
+ *  beklememeli. `data` yalnız çağrı süresince geçerli. NULL = kapat. */
+typedef void (*can_frame_live_fn_t)(uint32_t ms, uint32_t id, bool ext,
+                                    const uint8_t* data, uint8_t dlc);
+void can_service_set_frame_sink(can_frame_live_fn_t fn);
+
 /** Telemetri için anlık görüntü. En son görülenden en eskiye doğru sıralı
  *  yazar — rapor `max` ile sınırlıysa en taze veriler gitsin.
  *  @return yazılan frame sayısı */
 size_t can_service_snapshot(can_frame_t* out, size_t max);
+
+/** Bir kimliğin son frame'i. @return hiç görülmediyse false */
+bool can_service_get(uint32_t id, bool ext, can_frame_t* out);
 
 void can_service_stats(can_stats_t* out);
 

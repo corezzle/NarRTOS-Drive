@@ -15,7 +15,7 @@
 | `set apn <ad>` | Operatörün veri ağı adı |
 | `set power sleep <0\|1>` | Kontak kapanınca derin uyku (sahada 1 olmalı) |
 | `set ota url <adres>` | Güncelleme adresi (boş = güncelleme kapalı) |
-| `set can bitrate <hız>` | Araç hattı hızı |
+| `set can bitrate <hız\|auto>` | Araç hattı hızı; `auto`: cihaz hızı yalnız dinleyerek kendisi bulur |
 | `set gnss baud <hız>` | Uydu alıcısı hızı |
 | `get config` | Bütün ayarları göster |
 | `config clear` | Fabrika ayarlarına dön |
@@ -34,6 +34,13 @@
 | `wifi scan` · `wifi status` | Çevredeki ağları tara / tarama sayaçları |
 | `sf stats` | Tampon doluluğu ve kalan süre |
 | `can stats` · `can dump` | Araç verisi tablosu |
+| `get can` | Hat hızı, hız kipi, sayaçlar (Corezzle CAN bunu okur) |
+| `can stream on\|off` | Her mesajı anında USB'ye yazar (yalnız USB'den) |
+| `can scan` | Hat hızını tarar (yalnız USB'den, yalnız dinleyerek) |
+| `can dtc` | Kayıtlı arıza kodlarını okur. Yalnız USB'den, `CAN_DTC_READ=1` derlemede, araç dururken ve el freni çekiliyken |
+| `get phone` · `set phone on\|off` | Telefon bağlantısı: kartın kendi Wi-Fi'si ve kalkış yardımcısı sayfası (`PHONE_LINK=1` derlemede; açıkken takip ağı kapalıdır). Şifre yalnız USB'den okunur |
+| `get tilt` | Karttaki ivme sensörünün anlık değeri (mg) |
+| `can devir` | Standart motor devri sorusu, bağlantı denemesi. Aynı koşullar. Araca soru gönderen komutlar yalnız `can dtc` ve `can devir`dir |
 | `telemetry status` | Rapor sıklığı, kontak durumu |
 | `ota status` | Sürüm ve güncelleme durumu |
 | `power status` | Uyku kararı, uyanma sebebi, uyku sayısı |

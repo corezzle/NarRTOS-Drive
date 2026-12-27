@@ -148,6 +148,44 @@
 #define CAN_BITRATE_DEFAULT_KBPS 250
 #endif
 
+// 1: telefon bağlantısı derlenir (phone_service.h); `set phone on|off` ile değişir.
+#ifndef PHONE_LINK
+#define PHONE_LINK 0
+#endif
+#ifndef PHONE_DEFAULT_ON        /* ayar hiç yazılmadıysa */
+#define PHONE_DEFAULT_ON 0
+#endif
+
+// 1: NAR kartındaki ivme sensörü (tilt_sensor.h) — kalkış yardımcısının eğimi.
+#ifndef TILT_SENSOR
+#define TILT_SENSOR 0
+#endif
+#ifndef PIN_TILT_SDA
+#define PIN_TILT_SDA 15
+#endif
+#ifndef PIN_TILT_SCL
+#define PIN_TILT_SCL 14
+#endif
+
+// 1: elle istenince kayıtlı arıza kodları okunabilir (can_dtc_service.h). Araca mesaj
+// gönderen tek kod budur; 0 iken gönderim kodu hiç derlenmez.
+#ifndef CAN_DTC_READ
+#define CAN_DTC_READ 0
+#endif
+// YALNIZ MASA PROVASI: `can prova` komutunu ekler (TXD hattını elle sürer, pencereyi
+// koşulsuz açar). Araca takılacak derlemede 0 kalmalı.
+#ifndef CAN_DTC_PROVA
+#define CAN_DTC_PROVA 0
+#endif
+// Gönderim penceresi en geç bu kadar sonra sürücü tarafından zorla kapatılır.
+#define CAN_DIAG_WINDOW_MS 5000
+
+// 1: hız sabit değil, kart yalnız dinleyerek kendisi bulur (can_rate_policy.h).
+// `set can bitrate auto|<kbps>` ile değişir; bu yalnızca fabrika varsayılanı.
+#ifndef CAN_AUTO_BITRATE_DEFAULT
+#define CAN_AUTO_BITRATE_DEFAULT 0
+#endif
+
 // ─── Store & forward ─────────────────────────────────────────────────────────
 // Kapsama dışında raporlar flash'a yazılır, bağlantı gelince gönderilir.
 // Wear'da böyle bir şey yoktu (WiFi yoksa rapor atlanıyordu); araçta kapsama
@@ -410,6 +448,9 @@
 #define NVS_KEY_MQTT_PASS "mqtt_pass"
 #define NVS_KEY_APN       "apn"
 #define NVS_KEY_CAN_KBPS  "can_kbps"
+#define NVS_KEY_CAN_AUTO  "can_auto"
+#define NVS_KEY_PHONE      "phone"
+#define NVS_KEY_PHONE_PASS "phone_pass"
 #define NVS_KEY_GNSS_BAUD "gnss_baud"
 
 // WiFi arka ucu — geçici/atölye bağlantısı. Sahada 4G modem kullanılacak

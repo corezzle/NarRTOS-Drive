@@ -31,9 +31,12 @@
 #include "core/os_config.h"
 #include "drivers/can/twai_driver.h"
 #include "drivers/gnss/nmea_uart.h"
+#include "drivers/tilt/tilt_sensor.h"
+#include "services/can_rate_service.h"
 #include "services/can_service.h"
 #include "services/gnss_service.h"
 #include "services/command_service.h"
+#include "services/phone_service.h"
 #include "services/mqtt_service.h"
 #include "services/net_service.h"
 #include "services/ota_service.h"
@@ -89,14 +92,15 @@ extern "C" void app_main(void)
     // 5. TWAI sürücüsü. ENABLE_CAN=0 iken boş çevrilir ve
     //    ESP_ERR_NOT_SUPPORTED döner — hata değil, donanım yok demek.
     {
-        uint16_t kbps = CAN_BITRATE_DEFAULT_KBPS;
-        config_store_get_u16(NVS_KEY_CAN_KBPS, &kbps, CAN_BITRATE_DEFAULT_KBPS);
-        esp_err_t cerr = can_twai_start(kbps);
+        esp_err_t cerr = can_rate_service_start();
         if (cerr == ESP_ERR_NOT_SUPPORTED)
             ESP_LOGI(TAG, "twai: derleme dışı (ENABLE_CAN=0) — `can inject` ile besleyin");
         else if (cerr != ESP_OK)
             ESP_LOGE(TAG, "twai başlatılamadı: %s", esp_err_to_name(cerr));
     }
+
+    // 5b. İvme sensörü (TILT_SENSOR). Yoksa kalkış yardımcısı eğimsiz çalışır.
+    tilt_start();
 
     // 6. Store & forward tamponu. AĞDAN ÖNCE: bağlantı gelir gelmez
     //    boşaltılacak tampon hazır olmalı, ayrıca önceki açılıştan kalan
@@ -112,6 +116,10 @@ extern "C" void app_main(void)
     // 7. Ağ. Arka uç NVS'ten seçiliyor (`set net backend`); ayar eksikse
     //    yığın hiç ayağa kalkmaz, durum `net status`ta "ayarsız" görünür.
     ESP_ERROR_CHECK(net_service_init());
+
+    // 7b. Telefon bağlantısı (varsayılan kapalı). Açıksa net_service ve WiFi
+    //     taraması bu açılışta devre dışıdır; radyo yalnız telefona ayrılır.
+    if (phone_service_start() != ESP_OK) ESP_LOGE(TAG, "telefon bağlantısı açılamadı");
 
     // 8. MQTT. net_service'in durum bildirimine abone olur; broker adresi
     //    ayarlıysa ilk çevrimiçi olduğunda istemciyi başlatır.

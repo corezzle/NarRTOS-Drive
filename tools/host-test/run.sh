@@ -4,6 +4,8 @@
 # shims/ altındaki taklitlerle karşılanır.
 #
 #   can_service      kimlik başına son frame tablosu
+#   can_rate         otomatik hız kararı + canlı akış satırı
+#   can_dtc          arıza kodu sorgusu: gönderim sınırı + cevap çözümü
 #   store_forward    flash üstünde kayıt halkası (NOR semantiği zorlanarak)
 #   telemetry_codec  telemetri dokümanı üretimi (altın çıktı karşılaştırması)
 #   nmea_parser      GNSS cümleleri (sağlama toplamı zorunlu)
@@ -20,6 +22,20 @@ clang++ "${CXX_FLAGS[@]}" \
     test_can_service.cpp ../../src/services/can_service.cpp \
     -o "$TMP/can_test"
 "$TMP/can_test" || fail=1
+
+echo
+echo "══ can_rate ════════════════════════════════════════════════"
+clang++ "${CXX_FLAGS[@]}" \
+    test_can_rate.cpp ../../src/services/can_rate_policy.cpp \
+    -o "$TMP/rate_test"
+"$TMP/rate_test" || fail=1
+
+echo
+echo "══ can_dtc ═════════════════════════════════════════════════"
+clang++ "${CXX_FLAGS[@]}" \
+    test_can_dtc.cpp ../../src/services/can_dtc_codec.cpp \
+    -o "$TMP/dtc_test"
+"$TMP/dtc_test" || fail=1
 
 echo
 echo "══ store_forward ═══════════════════════════════════════════"

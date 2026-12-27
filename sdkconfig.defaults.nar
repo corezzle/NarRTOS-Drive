@@ -1,0 +1,7 @@
+# NAR-ESP32S3: 32 MB flash, DIO/40 MHz, konsol USB-Serial-JTAG (sdkconfig.defaults üstüne)
+CONFIG_ESPTOOLPY_FLASHSIZE_32MB=y
+CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_40M=y
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+# Telefon bağlantısı (phone_service): sayfaya canlı veri
+CONFIG_HTTPD_WS_SUPPORT=y

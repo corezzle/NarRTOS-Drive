@@ -173,6 +173,22 @@ static void test_clear(void)
     check(can_service_snapshot(f, 2) == 0, "anlık görüntü boş");
 }
 
+/* ── canlı akış dinleyicisi ─────────────────────────────────────────────── */
+static int g_canli = 0; static uint32_t g_canli_id = 0;
+static void canli(uint32_t, uint32_t id, bool, const uint8_t*, uint8_t) { g_canli++; g_canli_id = id; }
+static void test_live(void)
+{
+    printf("\n[canlı] dinleyici her frame'i görür\n");
+    can_service_clear();
+    can_service_set_frame_sink(canli);
+    for (uint32_t i = 0; i < CAN_ID_TABLE_SIZE; i++) inject(0x1000 + i, false, {0x01});
+    inject(0xBEEF, true, {0x02});
+    check(g_canli == CAN_ID_TABLE_SIZE + 1 && g_canli_id == 0xBEEF, "tablo dolu olsa da frame akışa gider");
+    can_service_set_frame_sink(NULL);
+    inject(0x1, false, {0x01});
+    check(g_canli == CAN_ID_TABLE_SIZE + 1, "dinleyici kaldırılınca çağrılmaz");
+}
+
 int main(void)
 {
     printf("can_service tablo testi (CAN_ID_TABLE_SIZE=%d)\n", CAN_ID_TABLE_SIZE);
@@ -184,6 +200,7 @@ int main(void)
     test_snapshot_order();
     test_overflow();
     test_clear();
+    test_live();
 
     printf("\n[7] mutex dengesi\n");
     check(g_mutex_balance == 0, "her al bir bırakla eşleşti");

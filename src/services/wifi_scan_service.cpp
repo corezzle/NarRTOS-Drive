@@ -15,6 +15,7 @@
  */
 
 #include "wifi_scan_service.h"
+#include "phone_service.h"
 #include "../core/os_config.h"
 #include "position_service.h"
 
@@ -149,6 +150,7 @@ esp_err_t wifi_scan_service_init(void)
     s_st.hw = (ENABLE_WIFI != 0);
 
 #if ENABLE_WIFI
+    if (phone_service_enabled()) return ESP_OK;   /* tarama kanal değiştirir, telefon kopar */
     BaseType_t r = xTaskCreatePinnedToCore(scan_task, "wscan_svc", 4096, NULL,
                                            TELEMETRY_TASK_PRIORITY, NULL,
                                            TELEMETRY_TASK_CORE);

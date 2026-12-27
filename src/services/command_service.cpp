@@ -17,12 +17,18 @@
 #include "command_service.h"
 #include "../core/config_store.h"
 #include "../drivers/can/twai_driver.h"
+#include "../drivers/tilt/tilt_sensor.h"
 #include "../drivers/net/net_backend.h"
+#include "can_dtc_service.h"
+#include "can_rate_policy.h"
+#include "can_rate_service.h"
 #include "can_service.h"
+#include "can_stream_service.h"
 #include "gnss_service.h"
 #include "mqtt_service.h"
 #include "nmea_parser.h"
 #include "ota_service.h"
+#include "phone_service.h"
 #include "position_service.h"
 #include "power_service.h"
 #include "wifi_scan_service.h"
@@ -51,8 +57,15 @@
 static const char* TAG = "CmdSvc";
 
 #define CMD_UART      UART_NUM_0
+#ifndef CMD_USB_JTAG            /* 1: komutlar UART0 yerine USB-Serial-JTAG'den */
+#define CMD_USB_JTAG  0
+#endif
+#if CMD_USB_JTAG
+#include <driver/usb_serial_jtag.h>
+#endif
 #define CMD_LINE_MAX  256
 #define CFG_STR_MAX   64
+#define CAN_TX_YOK    "[cmd] ERR: bu yazılım yalnız dinler, serbest gönderim yok"
 
 /* ── Yanıt sink'i (exec süresince aktif taşıyıcıya işaret eder) ─────────── */
 static SemaphoreHandle_t s_exec_mutex = NULL;
@@ -95,9 +108,18 @@ static void cmd_help(void)
     R("[cmd]   set net backend <x>         wifi|modem|none");
     R("[cmd]   set apn <apn>               modem APN'i");
     R("[cmd]   config clear                fabrika ayarı");
-    R("[cmd]   set can bitrate <kbps>      125|250|500|1000");
+    R("[cmd]   set can bitrate <kbps|auto> 125|250|500|1000 | auto (hızı kendisi bulur)");
     R("[cmd]   can inject <0xID,b0,..,b7>  ham CAN frame'i");
     R("[cmd]   can stats|dump [n]|clear    CAN tablosu");
+    R("[cmd]   get can                     hız, kip, sayaçlar (tek satır)");
+    R("[cmd]   can stream on|off           her frame'i USB'ye yaz: CAN,<ms>,<0xID>,<ext>,<dlc>,<baytlar>");
+    R("[cmd]   can scan [sn]               hat hızını bul (yalnız dinleyerek)");
+#if CAN_DTC_READ
+    R("[cmd]   can dtc                     kayıtlı arıza kodlarını oku (araca soru GÖNDERİR; araç dururken)");
+    R("[cmd]   can devir                   standart motor devri sorusu, bağlantı denemesi (araca soru GÖNDERİR)");
+#endif
+    R("[cmd]   set phone on|off            telefon için Wi-Fi ve sayfa (reboot gerekli)");
+    R("[cmd]   get phone                   Wi-Fi adı, şifresi, adresi (yalnız USB)");
     R("[cmd]   net status                  bağlantı durumu");
     R("[cmd]   net offline <0|1>           kapsama kaybı taklidi");
     R("[cmd]   net reconnect               beklemeyi atla, hemen dene");
@@ -334,17 +356,41 @@ static void cmd_set(char* param, char** save)
         return;
     }
 
+    if (strcasecmp(param, "phone") == 0) {
+        char* v = strtok_r(NULL, " \t", save);
+        bool on = v && strcasecmp(v, "on") == 0;
+        if (!on && !(v && strcasecmp(v, "off") == 0)) { R("[cmd] ERR: set phone on|off"); return; }
+        esp_err_t e = phone_service_set(on);
+        if (e == ESP_OK) R("[cmd] OK: phone=%s (reboot gerekli)", on ? "on" : "off");
+        else R("[cmd] ERR: set phone: %s", esp_err_to_name(e));
+        return;
+    }
+
     if (strcasecmp(param, "can") == 0) {
         char* what = strtok_r(NULL, " \t", save);
         char* v    = strtok_r(NULL, " \t", save);
+        if (what && strcasecmp(what, "tx") == 0) {
+            /* Masaüstü uygulaması ayrılırken "off" onayını bekler. Serbest
+             * gönderim yok (bkz. can dtc); "off" her zaman doğrudur, "on" reddedilir. */
+            if (v && strcasecmp(v, "off") == 0)
+                R("[cmd] OK: can tx=off (LISTEN-ONLY: hatta görünmez)");
+            else R(CAN_TX_YOK);
+            return;
+        }
         if (!what || strcasecmp(what, "bitrate") != 0 || !v) {
-            R("[cmd] ERR: set can bitrate <125|250|500|1000>"); return;
+            R("[cmd] ERR: set can bitrate <125|250|500|1000|auto>"); return;
+        }
+        if (strcasecmp(v, "auto") == 0) {
+            esp_err_t e = can_rate_set_auto();
+            if (e == ESP_OK) R("[cmd] OK: can bitrate=auto (hemen etkili)");
+            else R("[cmd] ERR: otomatik hız açılamadı (%s)", esp_err_to_name(e));
+            return;
         }
         long k = strtol(v, NULL, 10);
-        if (k != 125 && k != 250 && k != 500 && k != 1000) {
-            R("[cmd] ERR: desteklenen hızlar 125/250/500/1000"); return;
+        if (k < 0 || !can_rate_valid((uint32_t)k)) {
+            R("[cmd] ERR: desteklenen hızlar 125/250/500/1000/auto"); return;
         }
-        if (config_store_set_u16(NVS_KEY_CAN_KBPS, (uint16_t)k) == ESP_OK)
+        if (can_rate_set_fixed((uint32_t)k) == ESP_OK)
             R("[cmd] OK: can bitrate=%ld (reboot gerekli)", k);
         else R("[cmd] ERR: yazılamadı");
         return;
@@ -393,6 +439,84 @@ static void cmd_set(char* param, char** save)
     R("[cmd] ERR: bilinmeyen parametre '%s'", param);
 }
 
+
+/* Corezzle CAN'in okuduğu satırlar — alan adlarını değiştirme. Hata satırı
+ * önce: uygulama "OK:" satırını cevabın sonu sayar. */
+static void cmd_get_can(void)
+{
+    can_stats_t st;
+    can_service_stats(&st);
+    static const char* const DURUM[] = { "stopped", "running", "bus-off", "recovering" };
+    int bus = can_twai_bus_state();
+    can_twai_counters_t c;
+    if (can_twai_counters(&c) == ESP_OK)
+        R("[cmd]     hata: tx_err=0 rx_err=%lu tx_failed=0 rx_missed=%lu bus_err=%lu arb_lost=0",
+          (unsigned long)c.rx_err, (unsigned long)c.rx_missed, (unsigned long)c.bus_err);
+    R("[cmd] OK: can bitrate=%lu kbps twai=%s mod=LISTEN-ONLY rx_total=%lu "
+      "distinct=%u/%u dropped=%lu stream=%s akis_kaybi=%lu hiz=%s",
+      (unsigned long)can_twai_bitrate(),
+      (bus < 0 || bus > 3) ? "yok" : DURUM[bus],
+      (unsigned long)st.rx_total, (unsigned)st.distinct, (unsigned)st.capacity,
+      (unsigned long)st.dropped_full, can_stream_on() ? "on" : "off",
+      (unsigned long)can_stream_dropped(),
+      !can_rate_auto() ? "sabit" : can_rate_searching() ? "araniyor" : "otomatik");
+}
+
+static void cmd_can_stream(const char* v)
+{
+    bool on = v && strcasecmp(v, "on") == 0;
+    if (!on && !(v && strcasecmp(v, "off") == 0)) { R("[cmd] ERR: can stream on|off"); return; }
+    if (s_reply != serial_reply) { R("[cmd] ERR: akış yalnız USB'den açılır"); return; }
+    esp_err_t e = can_stream_set(on);
+    if (e == ESP_OK) R("[cmd] OK: can stream=%s", on ? "on" : "off");
+    else R("[cmd] ERR: can stream: %s", esp_err_to_name(e));
+}
+
+static void cmd_can_scan(const char* arg)
+{
+    /* MQTT görevini ~20 sn tıkardı; uzaktan `set can bitrate auto` yeterli. */
+    if (s_reply != serial_reply) { R("[cmd] ERR: can scan yalnız USB'den (uzaktan: set can bitrate auto)"); return; }
+    if (!can_twai_running()) { R("[cmd] ERR: CAN sürücüsü çalışmıyor"); return; }
+    int sn = arg ? atoi(arg) : 4;
+    if (sn < 2) sn = 2;
+    if (sn > 30) sn = 30;
+
+    static const uint32_t HIZ[] = { 500, 250, 125, 1000 };
+    uint32_t bulunan = 0, en_cok = CAN_RATE_MIN_FRAMES - 1;
+    can_rate_hold();
+    uint32_t eski = can_twai_bitrate();
+    R("[cmd] can scan: her hız %d sn, yalnız dinleyerek...", sn);
+    for (uint32_t k : HIZ) {
+        esp_err_t e = can_twai_restart(k);
+        if (e != ESP_OK) { R("[cmd]   %4lu kbit/s: kurulamadı (%s)", (unsigned long)k, esp_err_to_name(e)); continue; }
+        uint32_t once = can_twai_rx_frames();
+        vTaskDelay(pdMS_TO_TICKS(sn * 1000));
+        uint32_t n = can_twai_rx_frames() - once;
+        R("[cmd]   %4lu kbit/s: %lu frame", (unsigned long)k, (unsigned long)n);
+        if (n > en_cok) { en_cok = n; bulunan = k; }
+    }
+    esp_err_t e = can_rate_release(bulunan ? bulunan : eski, bulunan != 0);
+    if (e != ESP_OK)  R("[cmd] ERR: hız uygulanamadı (%s)", esp_err_to_name(e));
+    else if (bulunan) R("[cmd] OK: hat %lu kbit/s (%lu frame/%d sn), kalıcı yazıldı",
+                        (unsigned long)bulunan, (unsigned long)en_cok, sn);
+    else              R("[cmd] ERR: hiçbir hızda frame yok (kontak? CANH/CANL? GND?), %lu kbit/s'e dönüldü",
+                        (unsigned long)eski);
+}
+
+static void dtc_line(const char* s) { R("%s", s); }
+
+static void cmd_can_dtc(void)
+{
+    /* Araca mesaj gönderir: yalnız kartın başındaki kişi isteyebilir. */
+    if (s_reply != serial_reply) { R("[cmd] ERR: can dtc yalnız USB'den"); return; }
+    can_dtc_read(dtc_line);
+}
+
+static void cmd_can_devir(void)
+{
+    if (s_reply != serial_reply) { R("[cmd] ERR: can devir yalnız USB'den"); return; }
+    can_rpm_read(dtc_line);
+}
 
 static void cmd_can_stats(void)
 {
@@ -876,7 +1000,22 @@ static void exec_locked(char* line)
     if (strcasecmp(tok, "get") == 0) {
         char* what = strtok_r(NULL, " \t", &save);
         if (what && strcasecmp(what, "config") == 0) cmd_get_config();
-        else R("[cmd] ERR: get config");
+        else if (what && strcasecmp(what, "can") == 0) cmd_get_can();
+        else if (what && strcasecmp(what, "phone") == 0) {
+            /* Şifre uzaktan (MQTT) okunamaz. */
+            if (s_reply != serial_reply) { R("[cmd] ERR: get phone yalnız USB'den"); return; }
+            char ad[33], sifre[65];
+            phone_service_info(ad, sizeof(ad), sifre, sizeof(sifre));
+            if (!ad[0]) R("[cmd] ERR: get phone: bu derlemede yok");
+            else R("[cmd] OK: phone=%s wifi=%s sifre=%s adres=http://192.168.4.1 bagli=%d",
+                   phone_service_enabled() ? "on" : "off", ad, sifre, phone_service_clients());
+        }
+        else if (what && strcasecmp(what, "tilt") == 0) {
+            int16_t mg[3];
+            if (tilt_read(mg)) R("[cmd] OK: tilt x=%d y=%d z=%d mg", mg[0], mg[1], mg[2]);
+            else R("[cmd] ERR: tilt: ivme sensörü yok");
+        }
+        else R("[cmd] ERR: get config|can|phone|tilt");
         return;
     }
 
@@ -896,12 +1035,20 @@ static void exec_locked(char* line)
 
     if (strcasecmp(tok, "can") == 0) {
         char* sub = strtok_r(NULL, " \t", &save);
-        if (!sub) { R("[cmd] ERR: can inject|stats|dump|clear"); return; }
+        if (!sub) { R("[cmd] ERR: can inject|stats|dump|clear|stream|scan"); return; }
         if      (strcasecmp(sub, "inject") == 0) cmd_can_inject(strtok_r(NULL, " \t", &save));
         else if (strcasecmp(sub, "stats")  == 0) cmd_can_stats();
         else if (strcasecmp(sub, "dump")   == 0) cmd_can_dump(strtok_r(NULL, " \t", &save));
         else if (strcasecmp(sub, "clear")  == 0) { can_service_clear(); R("[cmd] OK: tablo boşaltıldı"); }
-        else R("[cmd] ERR: can inject|stats|dump|clear");
+        else if (strcasecmp(sub, "stream") == 0) cmd_can_stream(strtok_r(NULL, " \t", &save));
+        else if (strcasecmp(sub, "scan")   == 0) cmd_can_scan(strtok_r(NULL, " \t", &save));
+        else if (strcasecmp(sub, "dtc")    == 0) cmd_can_dtc();
+        else if (strcasecmp(sub, "devir")  == 0) cmd_can_devir();
+#if CAN_DTC_PROVA
+        else if (strcasecmp(sub, "prova")  == 0 && s_reply == serial_reply) can_dtc_prova(dtc_line);
+#endif
+        else if (strcasecmp(sub, "send") == 0 || strcasecmp(sub, "obd") == 0) R(CAN_TX_YOK);
+        else R("[cmd] ERR: can inject|stats|dump|clear|stream|scan");
         return;
     }
 
@@ -1118,7 +1265,11 @@ static void command_task(void* arg)
 
     for (;;) {
         uint8_t ch;
+#if CMD_USB_JTAG
+        int r = usb_serial_jtag_read_bytes(&ch, 1, portMAX_DELAY);
+#else
         int r = uart_read_bytes(CMD_UART, &ch, 1, portMAX_DELAY);
+#endif
         if (r <= 0) continue;
 
         if (ch == '\n' || ch == '\r') {
@@ -1142,9 +1293,15 @@ esp_err_t command_service_init(void)
 
     /* RX için sürücü kur — TX buffer 0: log/printf yolu değişmez.
      * Konsol UART'ı boot'ta zaten yapılandırılmış (115200). */
+#if CMD_USB_JTAG
+    /* Köprü çipi olmayan kart (NAR): konsol ESP32-S3'ün kendi USB'sinde. */
+    usb_serial_jtag_driver_config_t jcfg = { .tx_buffer_size = 1024, .rx_buffer_size = 512 };
+    esp_err_t err = usb_serial_jtag_driver_install(&jcfg);
+#else
     esp_err_t err = uart_driver_install(CMD_UART, 512, 0, 0, NULL, 0);
+#endif
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
-        ESP_LOGE(TAG, "uart_driver_install başarısız: %s", esp_err_to_name(err));
+        ESP_LOGE(TAG, "seri sürücü kurulamadı: %s", esp_err_to_name(err));
         return err;
     }
 

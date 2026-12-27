@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kalkış yardımcısı</title>
+<style>
+:root{color-scheme:light dark;--z:#f1f4f6;--k:#fff;--i:#0c2733;--i2:#55707d;--c:#e0e7eb;--m:#004c6a;--iz:#e6f6ee;--iy:#12925f;--uz:#fff6dd;--uy:#8a5a00}
+@media(prefers-color-scheme:dark){:root{--z:#06171e;--k:#0c2631;--i:#e8f3f6;--i2:#9db9c4;--c:#1a4050;--m:#0a86a6;--iz:#0f3a2a;--iy:#4ade9a;--uz:#2a230f;--uy:#f2cf7a}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;padding:calc(14px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom));background:var(--z);color:var(--i);font:16px/1.45 -apple-system,Roboto,sans-serif}
+h1{font-size:20px;margin:0}header{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+#bag{font-size:13px;color:var(--i2);text-align:right}
+button{font:inherit;font-size:20px;font-weight:700;width:100%;padding:16px;border:0;border-radius:14px;background:var(--m);color:#fff}
+select{font:inherit;padding:9px;border-radius:10px;border:1px solid var(--c);background:var(--k);color:var(--i);margin-top:12px}button.ikinci{background:none;color:var(--i2);font-size:15px;font-weight:400;border:1px solid var(--c);margin-top:8px;padding:11px}
+#durum{font-size:32px;font-weight:700;line-height:1.2;padding:26px 18px;margin:12px 0;border-radius:16px;background:var(--k);border:1px solid var(--c);min-height:150px;display:flex;align-items:center}
+#durum.iyi{background:var(--iz);color:var(--iy);border-color:var(--iy)}#durum.acil{background:var(--uz);color:var(--uy);border-color:var(--uy)}
+.not{font-size:14px;color:var(--i2)}.uyari{background:var(--uz);color:var(--uy);border-radius:14px;padding:12px 14px;font-size:14px;margin:12px 0}
+#kutular{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}#kutular div{background:var(--k);border:1px solid var(--c);border-radius:12px;padding:9px 12px}
+#kutular small{display:block;color:var(--i2);font-size:12px}#kutular b{font-size:20px;font-variant-numeric:tabular-nums}#kutular .aktif{border-color:var(--uy);color:var(--uy)}
+</style></head><body>
+<header><h1>Kalkış yardımcısı</h1><span id="bag">bağlanıyor…</span></header>
+<button id="basla">Başlat</button><button id="ses" class="ikinci">Sesi dene</button><button id="duz" class="ikinci">Araç düz yerde: eğimi sıfırla</button>
+<label class="not">Araç: <select id="sec"><option value="oto">Otomatik tanı</option></select></label>
+<div id="durum" role="status">Başlat’a dokunun</div>
+<div class="uyari"><b>Alıştırma içindir.</b> Boş ve düz bir alanda, yanınızda deneyimli bir sürücüyle başlayın; trafikte kullanmayın. Ses geç kalabilir ya da yanılabilir: aracı siz yönetin, şüphede debriyaja ve frene basın. Telefonu sabitleyin, sürerken bakmayın.</div>
+<p class="not">Telefonun sesi açık, sessiz kipi kapalı olsun. Ekran kapanırsa yönlendirme durur; alıştırma boyunca ekranın kapanmasını kapatın.</p>
+<div id="kutular"></div><p class="not" id="arac"></p>
+<script>/*ARAC*/</script><script>/*KALKIS*/</script>
+<script>
+(function(){'use strict';
+const $=i=>document.getElementById(i),ACIL=['stop','durdu','kayiyor','yanik','kacti'],IYI=['kavradi','gaz','yurudu'];
+const tablo=new Map(),son=id=>tablo.get(id);let k=null,arac=null,ws=null,sonMesaj=0,koptuDendi=false,bip=null,kurulu,ivme=null,ivmeAn=0,topla=null;
+const duzOku=()=>{try{return JSON.parse(localStorage.getItem('duz_v1'));}catch(_){return null;}};
+let secim='oto';try{const s=localStorage.getItem('arac_v1');if(ARAC.ARACLAR.some(a=>a.kod===s))secim=s;}catch(_){}
+for(const a of ARAC.ARACLAR){const o=document.createElement('option');o.value=a.kod;o.textContent=a.ad;$('sec').append(o);}$('sec').value=secim;
+$('sec').onchange=e=>{secim=e.target.value;try{localStorage.setItem('arac_v1',secim);}catch(_){}if(k)dur('Araç değişti, yeniden başlat');};
+function yaz(t,s){$('durum').textContent=t;$('durum').className=s||'';}
+function bipCal(hz,ms,ses){try{const o=bip.createOscillator(),g=bip.createGain(),t=bip.currentTime;o.frequency.value=hz;g.gain.setValueAtTime(ses===0?0.0001:0.4,t);g.gain.exponentialRampToValueAtTime(0.0001,t+ms/1000);o.connect(g).connect(bip.destination);o.start(t);o.stop(t+ms/1000);}catch(_){}}
+/* iPhone sesi yalnız dokunuşla açılır: ses aygıtı ve konuşma ilk dokunuşta hazırlanır */
+function sesAc(){try{bip=bip||new (window.AudioContext||window.webkitAudioContext)();bip.resume();bipCal(440,30,0);}catch(_){}}
+function soyle(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';u.rate=1.15;const v=speechSynthesis.getVoices().find(v=>/^tr/i.test(v.lang));if(v)u.voice=v;speechSynthesis.speak(u);}catch(_){}}
+function dur(n){k=null;$('basla').textContent='Başlat';yaz(n||'Durdu',n?'acil':'');}
+$('ses').onclick=()=>{sesAc();bipCal(880,180);soyle('Kavradı. Ayağını orada tut.');};
+$('basla').onclick=()=>{sesAc();if(k){speechSynthesis.cancel();return dur();}k=new KALKIS.Kalkis(duzOku());koptuDendi=false;$('basla').textContent='Durdur';yaz('Debriyaja bas, birinci vitese tak');soyle('Başladı. Debriyaja bas, birinci vitese tak.');try{navigator.wakeLock.request('screen').catch(()=>{});}catch(_){}};
+$('duz').onclick=()=>{if(Date.now()-ivmeAn>500)return yaz('Kartta ivme sensörü okunamıyor','acil');const h=tablo.get(0x38D);if(h&&(h.data[0]||h.data[1]))return yaz('Önce dur','acil');
+ topla=[];yaz('Ölçülüyor, kıpırdama…');setTimeout(()=>{const a=topla;topla=null;const m=[0,1,2].map(i=>a.reduce((x,y)=>x+y[i],0)/a.length),sap=Math.max(...a.map(x=>Math.hypot(x[0]-m[0],x[1]-m[1],x[2]-m[2])));
+ if(a.length<20||sap>0.08||!KALKIS.egimHesapla(m,m))return yaz('Olmadı: kart sallanıyor. Sabitleyip yeniden dene.','acil');try{localStorage.setItem('duz_v1',JSON.stringify(m));}catch(_){}yaz('Eğim sıfırlandı','iyi');},2000);};
+function mesaj(s){const p=s.split(';'),t=+p[0],simdi=Date.now();sonMesaj=simdi;
+ for(let i=1;i<p.length;i++){const [id,h]=p[i].split(':');if(!h)continue;if(id==='I'){ivme=h.split(',').map(x=>x/1000);ivmeAn=simdi;if(topla)topla.push(ivme);continue;}const d=[];for(let j=0;j<h.length;j+=2)d.push(parseInt(h.substr(j,2),16));tablo.set(parseInt(id,16),{data:d,alindi:simdi,ms:t});}
+ if(!k)return;arac=ARAC.aracOku(son,simdi,secim).arac;const v=ARAC.kalkisOku(arac,id=>{const x=son(id);return x&&{data:x.data,alindi:x.ms};},t);if(!v)return;
+ const o=k.adim(v,t,simdi-ivmeAn<300?ivme:null);if(!o)return;if(o==='kavradi')bipCal(880,180);else if(o==='stop'||o==='kayiyor')bipCal(300,350);
+ soyle(KALKIS.SOZ[o]);yaz(KALKIS.SOZ[o],ACIL.includes(o)?'acil':IYI.includes(o)?'iyi':'');}
+function baglan(){ws=new WebSocket('ws://'+location.host+'/akis');ws.onmessage=e=>mesaj(e.data);ws.onclose=()=>setTimeout(baglan,800);ws.onerror=()=>ws.close();}
+baglan();
+setInterval(()=>{const s=Date.now(),canli=s-sonMesaj<700;
+ if(k&&sonMesaj&&!canli&&!koptuDendi){koptuDendi=true;soyle('Bağlantı koptu. Yönlendirme durdu.');dur('Bağlantı koptu. Yönlendirme durdu.');}
+ const r=ARAC.aracOku(son,s,secim);$('bag').textContent=!canli?'kart bağlı değil':r.arac?r.arac.marka+' · canlı':'araçtan veri yok';
+ if(kurulu!==r.arac){kurulu=r.arac;$('kutular').textContent='';for(const x of r.arac?r.arac.sinyaller:[]){const d=document.createElement('div'),a=document.createElement('small'),b=document.createElement('b');a.textContent=x.ad;d.append(a,b);$('kutular').append(d);}}
+ r.degerler.forEach((x,i)=>{const e=$('kutular').children[i];e.className=x.aktif?'aktif':'';e.lastChild.textContent=x.metin+(x.metin!=='—'&&r.arac.sinyaller[i].birim?' '+r.arac.sinyaller[i].birim:'');});
+ const e=duzOku(),q=e&&s-ivmeAn<500?KALKIS.egimHesapla(e,ivme):null;$('arac').textContent=r.uymuyor?'Seçilen araç bağlı araca uymuyor. Otomatik tanı\u2019yı seçin.':canli&&!r.arac?'Kontağı açın. Yönlendirme şimdilik yalnız tanımlı araçlarda çalışır.':q?'Eğim yaklaşık %'+Math.round(q.yuzde):s-ivmeAn<500?'Eğim için önce düz yerde sıfırlayın.':'İvme sensörü yok: yokuş hesaplanmıyor.';},200);
+})();
+</script></body></html>
