@@ -6,6 +6,9 @@
 > **[NarRTOS Drive Wiki](https://www.corezzle.com/document-content/narrtos-drive-9)** sayfasında adım adım anlatılıyor.
 > Projeyi ilk kez kullanacaksanız oradan ilerleyin; bu README yalnız kısa bir özettir.
 
+> ⚠️ **Mühendislik örneği.** Burada anlatılan donanım mühendislik örneği (engineering sample) aşamasındadır.
+> Seri üretimde yeni bir donanım sürümü kullanılacak; pin atamaları ve güç ayarları değişebilir.
+
 Ekransız araç takip cihazı için gömülü işletim sistemi (ESP32-S3).
 
 NarRTOS ürün ailesinin ikinci ürünü. Birincisi
@@ -47,6 +50,50 @@ Araca takılır, periyodik olarak konum ve araç verisi raporlar:
 Ham frame'ler `"0xID,b0,b1,...,b7"` biçiminde sunucuya iletilir; çözümü filo
 backend'i yapar (J1939 DBC ile). Cihazda DBC yoktur: 5,7 MB'lık dosya zaten
 sığmaz ve sinyal tanımları sunucuda güncellenebilir olmalıdır.
+
+## Donanım
+
+`esp32s3_drive_nar` derlemesi NarRTOS-Wear ile aynı ESP32-S3 SiP kartında, ekransız çalışır. Diğer ortamlar
+(`esp32s3_drive`, `esp32s3_drive_lcd128`) genel geliştirme kartları içindir; onların `src/core/os_config.h`
+içindeki pinleri yer tutucudur.
+
+### Pin haritası (`esp32s3_drive_nar`)
+
+| GPIO | Bağlı olduğu yer |
+|---|---|
+| 4 | CAN TX → harici CAN alıcı-vericisinin TXD'si (örneğin SN65HVD230). ESP32-S3 hatta doğrudan bağlanmamalı |
+| 5 | CAN RX ← alıcı-vericinin RXD'si |
+| 10 | Kontak girişi: yüksek seviyede etkin, iç pull-down, cihazı derin uykudan uyandırır. Araç hattı için harici bölücü gerekir. Bu kartta GPIO10 aynı zamanda yan tuş hattıdır |
+| 14 / 15 | I2C SCL / SDA: PMIC (`0x34`) ve ICM-42670-P hareket sensörü (`0x68`) |
+| 19 / 20 | USB D− / D+ (USB Serial/JTAG: konsol ve yükleme) |
+| 43 / 44, 47 / 48 | Karttaki hücresel modemin UART'ı ve beslemesi; bu yazılım kullanmaz |
+| 33–37 | Octal PSRAM kullanır; boşta değil |
+
+Bu kartta durum LED'i yok (`PIN_STATUS_LED=-1`).
+
+### Güç (PMIC)
+
+Kartta I2C üzerinde (adres `0x34`, SDA GPIO15, SCL GPIO14) **X-Powers AXP2101** güç yönetim çipi var.
+Mühendislik örneklerinde çipin lineer şarjlı sürümü (Chip ID `0x47`) bulunur: LDO çıkışları kapalı başlar
+ve kayıtları güç kesilince silinir; bu yüzden yazılım ihtiyaç duyduğu ayarları her açılışta yeniden yazar.
+
+| Çıkış | Beslediği | Bu yazılımın ayarı |
+|---|---|---|
+| DCDC1 | VCC3V3: ESP32-S3, flash ve PSRAM | PMIC'in açılış hâli |
+| ALDO1 | A3V3: dokunmatik denetleyici, RTC ve I2C pull-up dirençleri | 3,3 V |
+| ALDO2 | Kart pinine çıkar (saatte ekran beslemesi) | PMIC'in açılış hâli |
+| ALDO3 | Titreşim motoru | PMIC'in açılış hâli |
+| ALDO4 | Hareket sensörünün I/O beslemesi (VDDIO) | 3,3 V, ALDO1'den önce açılır |
+| DCDC2, DCDC3, DCDC4, BLDO1, BLDO2, DLDO1, DLDO2 | Bağlı değil | — |
+| DCDC5 | Kullanılmaz: çıkışı VSYS düğümüne bağlı, kapalı kalmalı | — |
+
+Bu yazılım yalnız hareket sensörünün beslemesini açar (`src/drivers/tilt/tilt_sensor.cpp`); diğer çıkışları
+ve şarj ayarlarını değiştirmez. PMIC cevap vermezse sürücü LDO'ları yazılımsal (bit-bang) bir yazmayla açıp
+yeniden dener.
+
+- PMIC'in PWROK çıkışı ESP32-S3'ün reset hattını (CHIP_PU) sürer. PMIC kesme hattı bağlı değil; yazılım
+  çipi düzenli aralıklarla okur.
+- TS pininde 10 kΩ termistör var.
 
 ## Derleme
 

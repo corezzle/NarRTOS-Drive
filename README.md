@@ -7,6 +7,9 @@
 > If you are using the project for the first time, follow it from there; this README is only a short summary.
 > The documentation is in Turkish, with English pages under `docs/panel-content/en/`.
 
+> ⚠️ **Engineering samples.** The hardware described here is at engineering-sample stage. Series
+> production will use a new hardware revision; pin assignments and power settings may change.
+
 Embedded operating system for a vehicle tracking device without a screen (ESP32-S3).
 
 The second product of the NarRTOS family. The first one is
@@ -47,6 +50,51 @@ It is installed in the vehicle and periodically reports position and vehicle dat
 Raw frames are sent to the server in the form `"0xID,b0,b1,...,b7"`; decoding is done by the fleet
 backend (with a J1939 DBC). There is no DBC on the device: the 5.7 MB file would not fit anyway, and
 signal definitions must be updatable on the server.
+
+## Hardware
+
+The `esp32s3_drive_nar` build runs on the same ESP32-S3 SiP board as NarRTOS-Wear, without a display.
+The other environments (`esp32s3_drive`, `esp32s3_drive_lcd128`) are for generic development kits; their
+pins in `src/core/os_config.h` are placeholders.
+
+### Pin map (`esp32s3_drive_nar`)
+
+| GPIO | Connected to |
+|---|---|
+| 4 | CAN TX → TXD of an external CAN transceiver (for example SN65HVD230). The ESP32-S3 must not be wired to the bus directly |
+| 5 | CAN RX ← RXD of the transceiver |
+| 10 | Ignition input: active high, internal pull-down, wakes the device from deep sleep. The vehicle line needs an external divider. On this board GPIO10 is also the side-button line |
+| 14 / 15 | I2C SCL / SDA: PMIC (`0x34`) and ICM-42670-P motion sensor (`0x68`) |
+| 19 / 20 | USB D− / D+ (USB Serial/JTAG: console and flashing) |
+| 43 / 44, 47 / 48 | On-board cellular modem UART and power; not used by this firmware |
+| 33–37 | Used by the octal PSRAM; not available |
+
+The status LED is not fitted on this board (`PIN_STATUS_LED=-1`).
+
+### Power (PMIC)
+
+The board uses an **X-Powers AXP2101** power management chip on I2C (address `0x34`, SDA GPIO15,
+SCL GPIO14). Engineering samples carry the linear-charger version of the chip (Chip ID `0x47`): its LDO
+outputs start switched off and its registers lose their values when power is removed, so the firmware
+writes the settings it needs on every boot.
+
+| Output | Feeds | Set by this firmware |
+|---|---|---|
+| DCDC1 | VCC3V3: ESP32-S3, flash and PSRAM | Left as the PMIC starts |
+| ALDO1 | A3V3: touch controller, RTC and the I2C pull-up resistors | 3.3 V |
+| ALDO2 | Brought out to a board pin (display power on the watch) | Left as the PMIC starts |
+| ALDO3 | Vibration motor | Left as the PMIC starts |
+| ALDO4 | Motion sensor I/O supply (VDDIO) | 3.3 V, switched on before ALDO1 |
+| DCDC2, DCDC3, DCDC4, BLDO1, BLDO2, DLDO1, DLDO2 | Not connected | — |
+| DCDC5 | Not used: its output is tied to the VSYS node, keep it off | — |
+
+This firmware only switches on the motion sensor supply (`src/drivers/tilt/tilt_sensor.cpp`); it does not
+change the other outputs or the charger settings. If the PMIC does not answer, the driver switches the LDOs
+on with a bit-banged write and tries again.
+
+- The PMIC's PWROK output drives the ESP32-S3 reset line (CHIP_PU). The PMIC interrupt line is not
+  connected; the firmware polls the chip.
+- The TS pin has a 10 kΩ thermistor.
 
 ## Build
 
