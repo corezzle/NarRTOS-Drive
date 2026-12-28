@@ -21,9 +21,10 @@ layer; instead it has CAN, GNSS and cellular connectivity.
   <img src="docs/panel-content/images/en/data-flow.png" alt="Data flow: vehicle, NarRTOS-Drive device, server" width="800">
 </p>
 
-## Where to buy
+## Where to buy · Website
 
 Boards and kits for NarRTOS are available at the **[Corezzle Shop](https://shop.corezzle.com)**.
+For more about Corezzle and our products, visit **[corezzle.com](https://www.corezzle.com/en)**.
 
 ## Documentation
 
