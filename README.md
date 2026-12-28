@@ -1,48 +1,50 @@
 # NarRTOS-Drive
 
-> 📖 **Başlamadan önce:** kurulum, derleme, karta yükleme, yapılandırma, rapor içeriği, konum, OTA ve sorun giderme adımlarının tamamı
-> **[NarRTOS Drive Wiki](https://www.corezzle.com/document-content/narrtos-drive-9)** sayfasında adım adım anlatılıyor.
-> Projeyi ilk kez kullanacaksanız oradan ilerleyin; bu README yalnız kısa bir özettir.
->
-> 📖 **Before you start:** installation, build, flashing, configuration and troubleshooting are covered step by step in the
-> **[NarRTOS Drive Wiki](https://www.corezzle.com/document-content/narrtos-drive-9)** (Turkish, with English pages under `docs/panel-content/en/`).
+**English** | [Türkçe](README.tr.md)
 
+> 📖 **Before you start:** installation, build, flashing, configuration, report contents, positioning, OTA and
+> troubleshooting are covered step by step in the **[NarRTOS Drive Wiki](https://www.corezzle.com/document-content/narrtos-drive-9)**.
+> If you are using the project for the first time, follow it from there; this README is only a short summary.
+> The documentation is in Turkish, with English pages under `docs/panel-content/en/`.
 
-Ekransız araç takip cihazı için gömülü işletim sistemi (ESP32-S3).
+Embedded operating system for a vehicle tracking device without a screen (ESP32-S3).
 
-NarRTOS ürün ailesinin ikinci ürünü. Birincisi
-[NarRTOS-Wear](https://github.com/corezzle/NarRTOS-Wear)
-(NarRTOS-Wear): dokunmatik ekranlı giyilebilir cihaz. Drive aynı çekirdek
-disiplinini paylaşır ama farklı bir üründür: ekran, LVGL ve uygulama katmanı
-yoktur; yerine CAN, GNSS ve hücresel bağlantı vardır.
+The second product of the NarRTOS family. The first one is
+[NarRTOS-Wear](https://github.com/corezzle/NarRTOS-Wear): a wearable device with a touch screen.
+Drive shares the same kernel discipline but is a different product: there is no display, LVGL or app
+layer; instead it has CAN, GNSS and cellular connectivity.
 
-## Belgeler
+## Where to buy
 
-Wiki'nin kaynak dosyaları depoda: `docs/panel-content/` (TR), `docs/panel-content/en/` (EN),
-tek dosya sürüm `docs/NarRTOS-Drive-Wiki.html` ve `.pdf`.
+Boards and kits for NarRTOS are available at the **[Corezzle Shop](https://shop.corezzle.com)**.
 
-## Ne yapar
+## Documentation
 
-Araca takılır, periyodik olarak konum ve araç verisi raporlar:
+The wiki's source files are in the repository: `docs/panel-content/` (TR), `docs/panel-content/en/` (EN),
+single-file version `docs/NarRTOS-Drive-Wiki.html` and `.pdf`.
 
-- **CAN (TWAI)**: araç veri yolundan ham frame yakalar
-- **GNSS**: UART NMEA ile konum
-- **Kapalı alanda konum**: uydu kesilince ölü hesap (CAN hızı + jiroskop);
-  çevredeki WiFi ağ listesi rapora eklenir, konumu sunucu çözer
-- **Hücresel**: 4G modem üzerinden MQTT
-- **USB konfigürasyon**: seri porttan metin komutlarıyla saha ayarı
-- **Store & forward**: kapsama dışında raporları saklar, bağlantı gelince gönderir
-- **Güç yönetimi**: kontak kapanınca tamponu boşaltıp derin uyku;
-  kontakla ya da park raporu zamanlayıcısıyla uyanır (varsayılan kapalı)
-- **OTA**: A/B partisyon ile kablosuz güncelleme
+## What it does
 
-### CAN'i cihaz çözmez
+It is installed in the vehicle and periodically reports position and vehicle data:
 
-Ham frame'ler `"0xID,b0,b1,...,b7"` biçiminde sunucuya iletilir; çözümü filo
-backend'i yapar (J1939 DBC ile). Cihazda DBC yoktur: 5,7 MB'lık dosya zaten
-sığmaz ve sinyal tanımları sunucuda güncellenebilir olmalıdır.
+- **CAN (TWAI)**: captures raw frames from the vehicle bus
+- **GNSS**: position over UART NMEA
+- **Indoor positioning**: when satellites are lost, dead reckoning (CAN speed + gyroscope);
+  the list of nearby Wi-Fi networks is added to the report and the server resolves the position
+- **Cellular**: MQTT over a 4G modem
+- **USB configuration**: field setup with text commands over the serial port
+- **Store & forward**: keeps reports while out of coverage and sends them when the connection returns
+- **Power management**: when the ignition goes off, flushes the buffer and enters deep sleep;
+  wakes on ignition or on the park report timer (off by default)
+- **OTA**: over-the-air updates with A/B partitions
 
-## Derleme
+### The device does not decode CAN
+
+Raw frames are sent to the server in the form `"0xID,b0,b1,...,b7"`; decoding is done by the fleet
+backend (with a J1939 DBC). There is no DBC on the device: the 5.7 MB file would not fit anyway, and
+signal definitions must be updatable on the server.
+
+## Build
 
 ```bash
 pio run -e esp32s3_drive
@@ -50,180 +52,173 @@ pio run -e esp32s3_drive -t upload
 pio device monitor
 ```
 
-## Yapılandırma
+## Configuration
 
-Cihazda ekran ve buton yok; tüm ayar seri porttan yapılır. `help` yazarak
-komut listesini görebilirsiniz.
+The device has no screen and no buttons; all settings are made over the serial port. Type `help` to
+see the command list.
 
 ```
-set imei 351234567890123        cihaz kimliği (sunucu IMEI ile anahtarlıyor)
+set imei 351234567890123        device identity (the server keys devices by IMEI)
 set mqtt host broker.ornek.com
 set mqtt port 1883
 set apn internet
-set power sleep 1                sahada önerilir: park hâlinde derin uyku
-set wifi ssid Atolye Agi         atölye bağlantısı (modem gelene kadar)
+set power sleep 1                recommended in the field: deep sleep while parked
+set wifi ssid Atolye Agi         workshop connection (until the modem is fitted)
 set wifi pass ...
 get config
 ```
 
-MQTT bağlıyken aynı komutlar `<önek>/<imei>/cmd` konusundan da verilebilir;
-yanıtlar `<önek>/<imei>/cmd/reply` konusuna döner.
+While MQTT is connected, the same commands can also be given on the `<prefix>/<imei>/cmd` topic;
+replies come back on `<prefix>/<imei>/cmd/reply`.
 
-### Donanımsız sürüş
+### Running without hardware
 
-Elde CAN transceiver'ı, modem ve GNSS yok. Boru hattı uçtan uca komutlarla
-sürülüyor:
+There is no CAN transceiver, modem or GNSS at hand. The pipeline is driven end to end with commands:
 
 ```
-can inject 0x18FEE500,01,02,...  ham frame enjekte et
-gnss inject $GPRMC,...*HH        NMEA cümlesi enjekte et (konum + saat)
-wifi inject AA:BB:CC:DD:EE:FF -60  WiFi listesine ağ ekle (kapalı alan konumu)
-pos status                       konum kaynağı: uydu mu tahmin mi
-telemetry ignition 1             kontağı aç, anında rapor üretilir
-telemetry now                    hemen bir rapor üret
-sf peek                          kaydı ÇÖZÜLMÜŞ göster (giden JSON'un aynısı)
-net offline 1                    kapsama kaybı taklidi
-sf stats                         tampon doluluğu ve kalan süre
-net offline 0                    kapsama geri geldi, tampon boşalır
+can inject 0x18FEE500,01,02,...  inject a raw frame
+gnss inject $GPRMC,...*HH        inject an NMEA sentence (position + time)
+wifi inject AA:BB:CC:DD:EE:FF -60  add a network to the Wi-Fi list (indoor positioning)
+pos status                       position source: satellite or estimate
+telemetry ignition 1             turn the ignition on; a report is produced at once
+telemetry now                    produce a report now
+sf peek                          show the record DECODED (the same JSON that is sent)
+net offline 1                    simulate loss of coverage
+sf stats                         buffer occupancy and remaining time
+net offline 0                    coverage is back, the buffer drains
 ```
 
-## Telemetri
+## Telemetry
 
-Rapor tampona **ikili kayıt** olarak yazılır, telemetri JSON'u gönderim anında
-üretilir. Sebebi zaman damgası: cihazda RTC yok ve kayıt yazılırken saat
-bilinmiyor olabilir (kapalı otoparkta çalışan araç). İkili kayıt monoton saati
-saklar, damga saat öğrenildikten sonra geriye doğru hesaplanır. Yan kazanç:
-aynı tampon ~10 saat yerine ~30 saat kapsama kaybı tutar.
+The report is written to the buffer as a **binary record**; the telemetry JSON is produced at send time.
+The reason is the timestamp: the device has no RTC, and the time may be unknown when the record is
+written (a vehicle running in an underground car park). The binary record stores the monotonic clock,
+and the timestamp is calculated backwards once the time is learned. Side benefit: the same buffer holds
+~30 hours of coverage loss instead of ~10 hours.
 
-Doküman alanları `src/services/telemetry_codec.h`'de belgeli ve filo
-backend'inden okundu; `vehicleStatus`, `idleDuration` ve `ignitionDuration`
-sunucuda hesaplanır, cihaz göndermez.
+The document fields are documented in `src/services/telemetry_codec.h` and were read from the fleet
+backend; `vehicleStatus`, `idleDuration` and `ignitionDuration` are calculated on the server and not
+sent by the device.
 
-**Saat yoksa rapor gönderilmez, tamponda bekler.** Yanlış damga güzergâhı,
-hız raporunu ve kontak raporunu aynı anda bozar; beklemek daha ucuz.
-`time status` ile bakılır.
+**Without a known time, the report is not sent; it waits in the buffer.** A wrong timestamp breaks the
+route, the speed report and the ignition report at the same time; waiting is cheaper.
+Check it with `time status`.
 
-## Konum ve saat
+## Position and time
 
-GNSS (NMEA 0183) `latitude`, `longitude`, `speed`, `direction` ve
-`satelliteCount` alanlarını dolduruyor. Aynı zamanda **ikinci saat kaynağı**:
-şebeke olmayan bir araç GNSS sabitlemesiyle de doğru damga üretebiliyor.
+GNSS (NMEA 0183) fills the `latitude`, `longitude`, `speed`, `direction` and `satelliteCount` fields.
+It is also the **second time source**: a vehicle without a cellular network can still produce a correct
+timestamp from a GNSS fix.
 
-İki kural:
+Two rules:
 
-**Sağlama toplamı tutmayan cümle tamamen atılır.** UART'ta tek bozuk bayt
-koordinatı kilometrelerce kaydırabilir ve sunucunun bunu ayıklama şansı yok.
+**A sentence with a bad checksum is dropped entirely.** A single corrupted byte on the UART can shift
+the coordinate by kilometres, and the server has no chance of filtering it out.
 
-**Bayat sabitleme, sabitleme yokluğundan kötüdür.** 10 saniyeden eski konum
-geçersiz sayılıp rapora 0,0 gider. Hareket eden araçta eski bir noktayı
-"şu anki konum" diye göndermek, haritada duran ama aslında yol alan bir araç
-üretir; sunucu `latitude: {$ne: 0}` filtresiyle onu memnuniyetle kabul eder.
+**A stale fix is worse than no fix.** A position older than 10 seconds is treated as invalid and 0,0 goes
+into the report. Sending an old point as "the current position" for a moving vehicle produces a vehicle
+that looks parked on the map but is actually driving; the server happily accepts it with a
+`latitude: {$ne: 0}` filter.
 
-Uydu kesildiğinde (tünel, kapalı alan) konum bırakılmaz: ölü hesapla
-tahmin edilerek sürdürülür ve rapora `positionSource:"dr"` + hata yarıçapı
-(`positionAccuracy`) ile işaretlenir. Tahmin 500 m belirsizliği ya da 10
-dakikayı aşarsa konum "yok" olur. Ayrıntı [wiki'nin Konum bölümünde](https://www.corezzle.com/document-content/narrtos-drive-9).
+When satellites are lost (tunnel, indoors), the position is not dropped: it continues as a dead-reckoning
+estimate and is marked in the report with `positionSource:"dr"` plus an error radius
+(`positionAccuracy`). If the estimate exceeds 500 m of uncertainty or 10 minutes, the position becomes
+"none". Details in the [Positioning section of the wiki](https://www.corezzle.com/document-content/narrtos-drive-9).
 
-## OTA: geri alma korumalı
+## OTA: protected by rollback
 
-Mekanizma Wear ile aynı (HTTP manifest → `esp_https_ota` → A/B partisyon),
-politika farklı. Fark tek bir gerçekten çıkıyor: **bu cihaza fiziksel olarak
-ulaşılamıyor.**
+The mechanism is the same as Wear (HTTP manifest → `esp_https_ota` → A/B partitions), the policy is
+different. The difference comes from a single fact: **this device cannot be reached physically.**
 
-**Geri alma açık** (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`). Yeni firmware
-kendini "geçerli" işaretlemezse bootloader bir sonraki açılışta eski sürüme
-döner. Geçerleme ölçütü, hangisi önce olursa:
+**Rollback is enabled** (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`). If the new firmware does not mark
+itself "valid", the bootloader returns to the old version at the next boot. The validation criterion,
+whichever comes first:
 
-- telemetri yayını PUBACK aldı (boru hattı uçtan uca çalışıyor), veya
-- firmware 5 dakika çökmeden çalıştı (açılış döngüsü yok)
+- a telemetry publish received a PUBACK (the pipeline works end to end), or
+- the firmware ran for 5 minutes without crashing (no boot loop)
 
-Yalnız birincisi olsaydı broker bakımdayken güncellenen cihaz güncelleme
-döngüsüne girerdi; yalnız ikincisi olsaydı açılan ama işe yaramayan firmware
-geçerli sayılırdı.
+With only the first, a device updated while the broker is under maintenance would enter an update
+loop; with only the second, firmware that boots but does nothing useful would be accepted as valid.
 
-**Kurulum penceresi: araç park hâlindeyken.** Yol ortasında yeniden başlatmak
-canlı takibi ~30 saniye kör bırakır. Kontak sinyali bu pencereyi veriyor;
-manifest'teki `forced` bayrağı pencereyi atlıyor (kritik yama).
+**Install window: while the vehicle is parked.** Restarting in the middle of the road leaves live
+tracking blind for ~30 seconds. The ignition signal provides this window; the `forced` flag in the
+manifest skips it (critical patch).
 
-**Bekleyen raporlar güncellemeden etkilenmez:** `buffer` bölümü app0/app1'in
-dışında.
+**Pending reports are not affected by the update:** the `buffer` partition is outside app0/app1.
 
-`set ota url <adres>` ile manifest adresi verilir; boş bırakılırsa OTA kapalı.
-⚠ Adres Wear'ınkinden **ayrı** olmalı, yoksa Wear cihazına Drive firmware'i
-iner.
+The manifest address is set with `set ota url <address>`; if left empty, OTA is disabled.
+⚠ The address must be **separate** from Wear's, otherwise Drive firmware is downloaded to the Wear device.
 
-## Durum LED'i
+## Status LED
 
-Ekran, buton ve hoparlör yok. Kablo takılıyken seri konsol, bağlantı varken
-MQTT komut konusu var; ama kurulumcu aracın altında, cihaz henüz ağa
-girmemişken ikisinden de yararlanamaz. Tek yerel gösterge bu LED.
+There is no screen, button or speaker. There is the serial console while the cable is connected and the
+MQTT command topic while connected; but the installer under the vehicle, before the device has joined
+the network, can use neither. This LED is the only local indicator.
 
-Kural: **ne kadar çok ışık, o kadar kötü.**
+Rule: **the more light, the worse.**
 
-| Desen | Anlamı |
+| Pattern | Meaning |
 |---|---|
-| sürekli yanık | cihaz işini yapamıyor (tampon kurulamadı) |
-| hızlı yanıp sönme | ayar eksik (IMEI ya da ağ) |
-| uzun tek flaş / 2 sn | yaşıyor ama bağlantı yok |
-| çift kısa flaş / 2 sn | ağ var, broker'a bağlanamıyor |
-| çok kısa kırpma / 3 sn | her şey yolunda |
-| hiç yanmıyor | besleme yok ya da cihaz ölü |
+| steady on | the device cannot do its job (buffer could not be set up) |
+| fast blinking | missing setting (IMEI or network) |
+| single long flash / 2 s | alive but no connection |
+| double short flash / 2 s | network available, cannot connect to the broker |
+| very short blink / 3 s | everything is fine |
+| never lights | no power or the device is dead |
 
-Sağlıklı durumda bile LED düzenli kırptığı için "hiç yanmıyor" tek başına
-arıza demek. `led status` ile durum, `led test` ile LED'i montajda bulmak
-için sürekli yakma. `PIN_STATUS_LED -1` yapılırsa servis hiç başlamaz.
+Because the LED blinks regularly even when healthy, "never lights" alone means a fault. `led status`
+shows the state; `led test` keeps the LED on so you can find it during installation. If
+`PIN_STATUS_LED -1` is set, the service does not start at all.
 
-## Testler
+## Tests
 
-Donanım gerekmeden, gerçek `src/` dosyaları derlenerek:
+Without hardware, by compiling the real `src/` files:
 
 ```bash
 tools/host-test/run.sh
 ```
 
-`can_service`'in kimlik tablosunu, `store_forward`'ın flash halkasını,
-`telemetry_codec`'in ürettiği telemetri dokümanını ve `nmea_parser`'ı sınar. Flash sahtesi NOR
-semantiğini zorlar (silinmemiş bölgeye yazma ihlal sayılır) ve elektrik
-kesintisi taklit edilebilir; codec testi dokümanı altın çıktıyla karşılaştırır.
+Tests `can_service`'s ID table, `store_forward`'s flash ring, the telemetry document produced by
+`telemetry_codec`, and `nmea_parser`. The flash fake enforces NOR semantics (writing to an unerased area
+counts as a violation) and power loss can be simulated; the codec test compares the document with a
+golden output.
 
-## Durum
+## Status
 
-| Aşama | Kapsam | Durum |
+| Stage | Scope | Status |
 |---|---|---|
-| M0 | Proje iskeleti, partisyon tablosu, `os_config.h` | ✅ |
-| M1 | NVS ayar deposu, USB komut arayüzü | ✅ |
-| M2 | TWAI sürücüsü + `can_service` | ✅ |
+| M0 | Project skeleton, partition table, `os_config.h` | ✅ |
+| M1 | NVS settings store, USB command interface | ✅ |
+| M2 | TWAI driver + `can_service` | ✅ |
 | M3 | `net_service` + MQTT + store & forward | ✅ |
-| M4 | Telemetri yükü (sunucu formatı) + duvar saati | ✅ |
-| M5 | GNSS (NMEA) + durum LED'i | ✅ |
-| M6 | OTA (geri alma korumalı) | ✅ |
-| M7 | Modem arka ucu (AT + PPP) | ✅ kod / ⏳ donanım |
-| M8 | Kapalı alanda konum: ölü hesap (CAN hızı + jiroskop) | ✅ kod / ⏳ donanım |
-| M9 | WiFi taraması (kayıt v2, rapora `wifi` alanı) | ✅ kod / ⏳ masa testi |
-| M10 | Güç yönetimi: kontak kapanınca derin uyku | ✅ kod / ⏳ masa testi |
+| M4 | Telemetry payload (server format) + wall clock | ✅ |
+| M5 | GNSS (NMEA) + status LED | ✅ |
+| M6 | OTA (protected by rollback) | ✅ |
+| M7 | Modem backend (AT + PPP) | ✅ code / ⏳ hardware |
+| M8 | Indoor positioning: dead reckoning (CAN speed + gyroscope) | ✅ code / ⏳ hardware |
+| M9 | Wi-Fi scan (record v2, `wifi` field in the report) | ✅ code / ⏳ bench test |
+| M10 | Power management: deep sleep when the ignition goes off | ✅ code / ⏳ bench test |
 
-**Drive'ın kendi donanımı henüz yok.** `os_config.h`'daki pin haritası
-geçicidir; gerçek kart geldiğinde tek dosyadan düzeltilecektir.
+**Drive does not have its own hardware yet.** The pin map in `os_config.h` is temporary; it will be
+corrected in a single file when the real board arrives.
 
-M1-M4 ödünç bir ESP32-S3 kartında uçtan uca doğrulandı: USB konfigürasyonu,
-NVS kalıcılığı, WiFi, SNTP, MQTT (QoS1 + PUBACK), store & forward ve zaman
-damgası fix-up'ı. Cihazın yayınladığı doküman araç takip sunucusunin kendi DBC
-çözücüsünden geçirilip 30 sinyale açıldı.
+M1-M4 were verified end to end on a borrowed ESP32-S3 board: USB configuration, NVS persistence,
+Wi-Fi, SNTP, MQTT (QoS1 + PUBACK), store & forward and the timestamp fix-up. The document published
+by the device was passed through the vehicle tracking server's own DBC decoder and expanded into 30 signals.
 
-**CAN hattı test EDİLMEDİ:** transceiver yok. `can inject` TWAI sürücüsünü
-atlıyor, yani "hattan frame yakalama" doğrulanmamış durumda.
+**The CAN bus has NOT been tested:** there is no transceiver. `can inject` bypasses the TWAI driver,
+so "capturing frames from the bus" is not verified.
 
-**MQTT sözleşmesi henüz bilinmiyor:** broker adresi, konu şeması ve kimlik
-doğrulama tahmin. Tahminlerin tamamı `src/services/mqtt_contract.h`'de; gerçek
-sözleşme öğrenilince yalnız o dosya değişecek.
+**The MQTT contract is not known yet:** broker address, topic scheme and authentication are guesses.
+All guesses are in `src/services/mqtt_contract.h`; when the real contract is known, only that file will change.
 
-## Üçüncü taraf bileşenler
+## Third-party components
 
 - [ESP-IDF](https://github.com/espressif/esp-idf) (Apache-2.0)
 
-## Lisans
+## License
 
-Apache License 2.0. Ayrıntı için `LICENSE` ve `NOTICE` dosyalarına bakın.
+Apache License 2.0. See the `LICENSE` and `NOTICE` files for details.
 
 ---
 
