@@ -14,6 +14,10 @@ NarRTOS ürün ailesinin ikinci ürünü. Birincisi
 disiplinini paylaşır ama farklı bir üründür: ekran, LVGL ve uygulama katmanı
 yoktur; yerine CAN, GNSS ve hücresel bağlantı vardır.
 
+<p align="center">
+  <img src="docs/panel-content/images/data-flow.png" alt="Veri akışı: araç, NarRTOS-Drive cihazı, sunucu" width="800">
+</p>
+
 ## Nereden alınır
 
 NarRTOS için kartlar ve kitler **[Corezzle Shop](https://shop.corezzle.com)** üzerinden satın alınabilir.

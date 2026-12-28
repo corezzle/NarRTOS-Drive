@@ -14,6 +14,10 @@ The second product of the NarRTOS family. The first one is
 Drive shares the same kernel discipline but is a different product: there is no display, LVGL or app
 layer; instead it has CAN, GNSS and cellular connectivity.
 
+<p align="center">
+  <img src="docs/panel-content/images/en/data-flow.png" alt="Data flow: vehicle, NarRTOS-Drive device, server" width="800">
+</p>
+
 ## Where to buy
 
 Boards and kits for NarRTOS are available at the **[Corezzle Shop](https://shop.corezzle.com)**.
