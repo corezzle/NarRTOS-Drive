@@ -274,9 +274,9 @@
 #endif
 
 // ─── MQTT ────────────────────────────────────────────────────────────────────
-// ⚠ Sözleşme HENÜZ BİLİNMİYOR — konu şeması ve yük biçimi mqtt_contract.h'de,
-// tek dosyada toplandı. Sunucu ingestion servisi bu makinede yok; broker adresi,
-// konu şeması ve kimlik doğrulama öğrenilince yalnız o dosya değişecek.
+// Konu şeması ve yük biçimi mqtt_contract.h'de, tek dosyada toplandı; kendi
+// sunucunuza uyarlarken (broker adresi, konu şeması, kimlik doğrulama) yalnız
+// o dosya değişir.
 #ifndef MQTT_PORT_DEFAULT
 #define MQTT_PORT_DEFAULT 1883
 #endif

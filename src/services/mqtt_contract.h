@@ -1,32 +1,26 @@
 #pragma once
 /**
  * @file mqtt_contract.h
- * @brief ⚠ FİLO SÖZLEŞMESİ — BİLİNMEYENLERİN TOPLANDIĞI TEK DOSYA.
+ * @brief MQTT SÖZLEŞMESİ — konu şeması ve yük biçiminin toplandığı tek dosya.
  *
- * Broker adresi, konu şeması ve kimlik doğrulama HENÜZ BİLİNMİYOR.
- * Araç takip sunucusu veritabanından *okuyor*; veritabanına *yazan*
- * ingestion servisi bu projede yok.
+ * Broker adresi, konu şeması ve kimlik doğrulama kullanılan sunucuya göre
+ * değişir. Bu yüzden hepsi kasten tek dosyada toplandı: kendi sunucunuza
+ * uyarlarken mqtt_service.cpp'ye dokunmadan yalnız burası değişir.
  *
- * Bu yüzden aşağıdakiler bizim TAHMİNİMİZ. Kasten tek dosyada toplandı:
- * gerçek sözleşme öğrenilince mqtt_service.cpp'ye dokunmadan yalnız burası
- * değişecek. Servis kodunun içine gömülmüş bir konu dizesi, sözleşme
- * gelince her yeri taramak demekti.
- *
- * ── Bilinen taraf (sunucu sözleşmesi, TAHMİN DEĞİL) ────────────────────────
+ * ── Telemetri alanları ─────────────────────────────────────────────────────
  *
  * Cihazlar IMEI ile anahtarlı. Telemetri dokümanının alanları:
  *
  *     imei, dateTime, latitude, longitude, speed, ignitionState, can
  *
  * `can` bir DİZE DİZİSİ: ["0x18FEE500,01,02,...,08", ...] — J1939 çözümü
- * sunucuda `candied` + 5,7 MB'lık DBC ile yapılıyor. Yerini alacağımız cihaz
- * Vehicore THX. Yükün bu alanlara oturması M4'ün işi; mqtt_service yükü
- * yorumlamaz, opak bayt olarak taşır.
+ * sunucu tarafında bir DBC dosyasıyla yapılır; cihaz ham frame iletir.
+ * mqtt_service yükü yorumlamaz, opak bayt olarak taşır.
  *
  * ── Tahmin ettiğimiz taraf ─────────────────────────────────────────────────
  *
  * Konu şeması: <önek>/<imei>/<yaprak>. IMEI'nin konuda olması neredeyse kesin
- * (ingestion'ın cihazı ayırt etmesi gerekiyor) ama önek ve yaprak adları
+ * (sunucunun cihazı ayırt etmesi gerekiyor) ama önek ve yaprak adları
  * uydurma.
  *
  * DOĞRULANMASI GEREKENLER:
